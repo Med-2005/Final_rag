@@ -1,5 +1,5 @@
 """Service and command-line execution layer for RAG operations."""
-
+from tqdm import tqdm
 import pathlib
 from typing import Any, Dict, List, Optional, Union
 
@@ -105,14 +105,13 @@ class RAGPipeline:
             retrieved_sources=search_res.retrieved_sources,
             answer=ans,
         )
-        print(answer_result.model_dump_json(indent=4))
         return answer_result
 
     def search_dataset(
         self,
         dataset_path: str,
         k: int = 5,
-        save_directory: str = "data/output/search_results",
+        save_directory: str = "data/output/search_results"
     ) -> StudentSearchResults:
         """Search across all questions in dataset and save results.
 
@@ -124,12 +123,12 @@ class RAGPipeline:
         validate_k(k)
         path = pathlib.Path(dataset_path)
         data_set = RagDataset.model_validate_json(
-            path.read_text(encoding="utf-8")
+            path.read_text()
         )
         inv_idx, chunks = self.indexer.load_index(self.processed_dir)
 
         results: List[MinimalSearchResults] = []
-        for q in data_set.rag_questions:
+        for q in tqdm(data_set.rag_questions, desc="Search dataset"):
             res = self.search(q.question, k, inv_idx, chunks)
             res.question_id = q.question_id
             results.append(res)
@@ -142,9 +141,7 @@ class RAGPipeline:
         output_data = StudentSearchResults(search_results=results, k=k)
         output_file = out_dir / path.name
         output_file.write_text(
-            output_data.model_dump_json(indent=2), encoding="utf-8"
-        )
-
+            output_data.model_dump_json(indent=2))
         print(f"Saved student_search_results to {output_file}")
         return output_data
 
@@ -161,12 +158,11 @@ class RAGPipeline:
         """
         path = pathlib.Path(student_search_results_path)
         search_res = StudentSearchResults.model_validate_json(
-            path.read_text(encoding="utf-8")
+            path.read_text()
         )
-
+        self.generator.load_model()
         results: List[MinimalAnswer] = []
-        for i, q in enumerate(search_res.search_results):
-            print(f"Answering {i + 1}/{len(search_res.search_results)}")
+        for q in tqdm(search_res.search_results, desc="Generating answers"):
             ans = self.generator.generate_answer(
                 q.question, q.retrieved_sources[:2]
             )
@@ -178,7 +174,6 @@ class RAGPipeline:
                     answer=ans,
                 )
             )
-
         out_dir = pathlib.Path(save_directory)
         if out_dir.name != path.parent.name:
             out_dir = out_dir / path.parent.name
@@ -189,8 +184,7 @@ class RAGPipeline:
         )
         output_file = out_dir / path.name
         output_file.write_text(
-            output_data.model_dump_json(indent=2), encoding="utf-8"
-        )
+            output_data.model_dump_json(indent=2))
 
         print(f"Saved student_search_results_and_answer to {output_file}")
         return output_data

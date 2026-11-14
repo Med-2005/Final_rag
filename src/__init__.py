@@ -6,8 +6,7 @@ grounded answers with causal language models, and evaluating retrieval
 recall.
 """
 
-from .chunker import ChunkAll, chunk_all
-from .chunking_py_files import PythonChunker
+from .chunker import ChunkAll
 from .cli import RAGPipeline
 from .evaluator import Evaluator
 from .generator import RAGGenerator
@@ -27,8 +26,6 @@ from .stop_words import stop_words
 
 __all__ = [
     "ChunkAll",
-    "chunk_all",
-    "PythonChunker",
     "Indexer",
     "BM25Retriever",
     "RAGGenerator",

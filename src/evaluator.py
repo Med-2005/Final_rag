@@ -56,12 +56,10 @@ class Evaluator:
         target_k = k_values if k_values is not None else self.DEFAULT_K_VALUES
 
         try:
-            with open(
-                student_search_results_path, "r", encoding="utf-8"
-            ) as f:
+            with open(student_search_results_path, "r") as f:
                 student_data = json.load(f)
 
-            with open(dataset_path, "r", encoding="utf-8") as f:
+            with open(dataset_path, "r") as f:
                 dataset = json.load(f)
         except Exception as e:
             print(f"Error loading files: {e}")

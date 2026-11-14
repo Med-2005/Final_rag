@@ -1,14 +1,14 @@
 """Chunking module for document segmentation across multiple file formats."""
 
 import ast
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class ChunkAll:
-    """Unified chunker for text, markdown, and python source files."""
+    """Unified chunker for text, markdown, and Python source files."""
 
     def __init__(self, max_chunk_size: int = 2000) -> None:
-        """Initialize the chunker.
+        """Initialize chunker with maximum chunk size.
 
         Args:
             max_chunk_size: Maximum character length per chunk.
@@ -30,12 +30,11 @@ class ChunkAll:
             content: Raw string text of the file.
             max_chunk_size: Maximum character length per chunk.
         """
-        limit = (
-            self.max_chunk_size if max_chunk_size is None else max_chunk_size
-        )
-        if limit <= 0:
+        if max_chunk_size is None:
+            max_chunk_size = self.max_chunk_size
+        if max_chunk_size <= 0:
             return []
-        limit = min(limit, 2000)
+        max_chunk_size = min(max_chunk_size, 2000)
 
         chunks: List[Dict[str, Any]] = []
         first_character_index = 0
@@ -43,7 +42,7 @@ class ChunkAll:
 
         while first_character_index < size_data:
             last_character_index = min(
-                first_character_index + limit, size_data
+                first_character_index + max_chunk_size, size_data
             )
             original_end = last_character_index
 
@@ -65,13 +64,14 @@ class ChunkAll:
                 else:
                     last_character_index = original_end
 
-            chunk_text = content[first_character_index:last_character_index]
-            if chunk_text.strip():
+            if content[first_character_index:last_character_index].strip():
                 chunks.append({
                     "file_path": file_path,
                     "first_character_index": first_character_index,
                     "last_character_index": last_character_index,
-                    "content": chunk_text,
+                    "content": content[
+                        first_character_index:last_character_index
+                    ],
                 })
 
             first_character_index = last_character_index
@@ -84,32 +84,32 @@ class ChunkAll:
         content: str,
         max_chunk_size: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
-        """Chunk Markdown content respecting headers and code fences.
+        """Chunk Markdown content respecting headers and code blocks.
 
         Args:
             file_path: Path to the markdown file.
             content: Raw markdown text content.
             max_chunk_size: Maximum character length per chunk.
         """
-        limit = (
-            self.max_chunk_size if max_chunk_size is None else max_chunk_size
-        )
-        if limit <= 0:
+        if max_chunk_size is None:
+            max_chunk_size = self.max_chunk_size
+        if max_chunk_size <= 0:
             return []
-        limit = min(limit, 2000)
+        max_chunk_size = min(max_chunk_size, 2000)
 
-        sections: List[tuple[int, int, str]] = []
+        sections: List[Tuple[int, int, str]] = []
         first_character_index = 0
         pos = 0
         heading = ""
         size_data = len(content)
         is_code_block = False
-        header_prefixes = ("# ", "## ", "### ", "#### ", "##### ", "###### ")
 
         for line in content.splitlines(True):
             if line.strip().startswith("```"):
                 is_code_block = not is_code_block
-            if not is_code_block and line.startswith(header_prefixes):
+            if not is_code_block and line.startswith(
+                ("# ", "## ", "### ", "#### ", "##### ", "###### ")
+            ):
                 if pos > first_character_index:
                     sections.append((first_character_index, pos, heading))
                     first_character_index = pos
@@ -119,16 +119,16 @@ class ChunkAll:
         sections.append((first_character_index, size_data, heading))
         chunks: List[Dict[str, Any]] = []
 
-        for start_idx, end_idx, sec_heading in sections:
-            section_content = content[start_idx:end_idx]
+        for first_character_index, size_data, heading in sections:
+            section_content = content[first_character_index:size_data]
             section_chunks = self.chunk_txt_files(
-                file_path, section_content, limit
+                file_path, section_content, max_chunk_size
             )
 
             for chunk in section_chunks:
-                chunk["first_character_index"] += start_idx
-                chunk["last_character_index"] += start_idx
-                chunk["heading"] = sec_heading
+                chunk["first_character_index"] += first_character_index
+                chunk["last_character_index"] += first_character_index
+                chunk["heading"] = heading
 
             chunks.extend(section_chunks)
 
@@ -149,17 +149,16 @@ class ChunkAll:
             content: Raw Python code string.
             max_chunk_size: Maximum character length per chunk.
         """
-        limit = (
-            self.max_chunk_size if max_chunk_size is None else max_chunk_size
-        )
-        if limit <= 0:
+        if max_chunk_size is None:
+            max_chunk_size = self.max_chunk_size
+        if max_chunk_size <= 0:
             return []
-        limit = min(limit, 2000)
+        max_chunk_size = min(max_chunk_size, 2000)
 
         try:
             tree = ast.parse(content)
         except SyntaxError:
-            return self.chunk_txt_files(file_path, content, limit)
+            return self.chunk_txt_files(file_path, content, max_chunk_size)
 
         lines = [0]
         for line in content.splitlines(True):
@@ -169,25 +168,28 @@ class ChunkAll:
 
         for node in tree.body:
             start_line = node.lineno
-            end_line = getattr(node, "end_lineno", start_line)
-            if end_line is None:
-                end_line = start_line
+            end_line = node.end_lineno
 
             start = lines[start_line - 1]
             end = lines[end_line]
+
             text = content[start:end]
 
-            if len(text) <= limit:
-                chunks.append({
-                    "file_path": file_path,
-                    "first_character_index": start,
-                    "last_character_index": end,
-                    "content": text,
-                })
+            if len(text) <= max_chunk_size:
+                if text.strip():
+                    chunks.append({
+                        "file_path": file_path,
+                        "first_character_index": start,
+                        "last_character_index": end,
+                        "content": text,
+                    })
             else:
                 text_chunks = self.chunk_txt_files(
-                    file_path, text, limit
+                    file_path,
+                    text,
+                    max_chunk_size,
                 )
+
                 for chunk in text_chunks:
                     chunk["first_character_index"] += start
                     chunk["last_character_index"] += start
@@ -201,7 +203,7 @@ class ChunkAll:
         content: str,
         max_chunk_size: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
-        """Chunk file content by delegating to format-specific handler.
+        """Chunk file content based on file extension.
 
         Args:
             file_path: Path of the file to inspect and chunk.
@@ -214,5 +216,4 @@ class ChunkAll:
             return self.chunk_md_files(file_path, content, max_chunk_size)
         return self.chunk_txt_files(file_path, content, max_chunk_size)
 
-
-chunk_all = ChunkAll
+    chunk = chunk_file

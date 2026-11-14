@@ -12,7 +12,7 @@ def validate_k(k: Any) -> int:
         k: The k parameter to validate.
     """
     if isinstance(k, bool) or not isinstance(k, int):
-        raise ValueError(f"k must be an integer, got {type(k).__name__}")
+        raise ValueError(f"k must be an integer, got {type(k)}")
     if k < 0:
         raise ValueError("k cannot be negative")
     return k
@@ -26,7 +26,7 @@ class BM25Retriever:
         inverted_index: Optional[Dict[str, Dict[int, int]]] = None,
         all_chunks: Optional[List[Dict[str, Any]]] = None,
         k1: float = 1.2,
-        b: float = 0.55,
+        b: float = 0.55
     ) -> None:
         """Initialize the retriever with inverted index and corpus chunks.
 
@@ -163,20 +163,20 @@ class BM25Retriever:
         )[:k]
 
         retrieved_sources: List[MinimalSource] = []
-        for chunk_id, score in ranked:
+        for chunk_id, _ in ranked:
             chunk_data = self.all_chunks[chunk_id]
             retrieved_sources.append(
                 MinimalSource(
                     file_path=chunk_data["file_path"],
                     first_character_index=chunk_data["first_character_index"],
-                    last_character_index=chunk_data["last_character_index"],
+                    last_character_index=chunk_data["last_character_index"]
                 )
             )
 
         return MinimalSearchResults(
             question_id=question_id,
             question=question,
-            retrieved_sources=retrieved_sources,
+            retrieved_sources=retrieved_sources
         )
 
     rank_chunks = rank
@@ -188,9 +188,7 @@ class BM25Retriever:
         Args:
             source: Source object with file path and spans.
         """
-        with open(
-            source.file_path, "r", encoding="utf-8", errors="ignore"
-        ) as f:
+        with open(source.file_path, "r") as f:
             data = f.read()
         return data[source.first_character_index:source.last_character_index]
 
@@ -279,7 +277,7 @@ def calculate_bm25_score(
         inverted_index=inverted_index,
         all_chunks=all_chunks,
         k1=1.2,
-        b=0.75,
+        b=0.75
     )
     retriever.doc_count = n
     retriever.avgdl = avgdl
@@ -292,7 +290,7 @@ def rank_chunks(
     query_tokens: List[str],
     inverted_index: Dict[str, Dict[int, int]],
     all_chunks: List[Dict[str, Any]],
-    k: int = 5,
+    k: int = 5
 ) -> MinimalSearchResults:
     """Legacy function to rank chunks.
 
@@ -306,7 +304,7 @@ def rank_chunks(
     """
     retriever = BM25Retriever(
         inverted_index=inverted_index,
-        all_chunks=all_chunks,
+        all_chunks=all_chunks
     )
     return retriever.rank(question_id, question, query_tokens, k=k)
 

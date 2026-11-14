@@ -66,9 +66,7 @@ class Indexer:
             if not file.is_file():
                 continue
             try:
-                with open(
-                    file, "r", encoding="utf-8", errors="ignore"
-                ) as f:
+                with open(file, "r") as f:
                     content = f.read()
 
                 if file.suffix == ".txt":
@@ -163,12 +161,10 @@ class Indexer:
             else self.processed_dir
         )
 
-        with open(processed_path / "chunks.json", "r", encoding="utf-8") as f:
+        with open(processed_path / "chunks.json", "r") as f:
             self.all_chunks = json.load(f)
 
-        with open(
-            processed_path / "inverted_index.json", "r", encoding="utf-8"
-        ) as f:
+        with open(processed_path / "inverted_index.json", "r") as f:
             data: Dict[str, Dict[str, int]] = json.load(f)
 
         self.inverted_index = {
@@ -188,27 +184,29 @@ class Indexer:
             max_chunk_size: Maximum character length per chunk.
         """
         min_chunk_size = 50
+        max_allowed_chunk_size = 2000
 
         try:
-            parsed_size = int(max_chunk_size)
-            if parsed_size <= 0:
+            size = int(max_chunk_size)
+            if size <= 0:
                 raise ValueError
         except (ValueError, TypeError):
-            print(
-                "Error: '--max_chunk_size' must be a positive integer, "
+            raise ValueError(
+                f"'--max_chunk_size' must be a positive integer, "
                 f"but got '{max_chunk_size}'."
             )
-            return
 
-        if parsed_size < min_chunk_size:
-            print(
-                f"Warning: max_chunk_size={parsed_size} is too small to "
-                f"index safely. Clamping to {min_chunk_size}."
+        if (
+            size < min_chunk_size
+            or size > max_allowed_chunk_size
+        ):
+            raise ValueError(
+                f"'--max_chunk_size' must be between {min_chunk_size} and "
+                f"{max_allowed_chunk_size}, but got {size}."
             )
-            parsed_size = min_chunk_size
 
-        self.max_chunk_size = parsed_size
-        self.chunker = ChunkAll(max_chunk_size=parsed_size)
+        self.max_chunk_size = size
+        self.chunker = ChunkAll(max_chunk_size=size)
 
         if not self.raw_dir.exists():
             raise FileNotFoundError(
@@ -229,14 +227,10 @@ class Indexer:
 
         self.processed_dir.mkdir(parents=True, exist_ok=True)
 
-        with open(
-            self.processed_dir / "chunks.json", "w", encoding="utf-8"
-        ) as f:
+        with open(self.processed_dir / "chunks.json", "w") as f:
             json.dump(all_chunks, f, indent=2)
 
-        with open(
-            self.processed_dir / "inverted_index.json", "w", encoding="utf-8"
-        ) as f:
+        with open(self.processed_dir / "inverted_index.json", "w") as f:
             json.dump(inverted_index, f, indent=2)
 
         print(

@@ -1,17 +1,13 @@
 """Main CLI entry point for the RAG package."""
 
+import pathlib
 import sys
-from typing import Dict, List, Optional, Union
+from typing import Any, List, Optional, Tuple, Union
 
 from .cli import RAGPipeline
 from .evaluator import Evaluator
 from .indexer import Indexer
-from .models import (
-    MinimalAnswer,
-    MinimalSearchResults,
-    StudentSearchResults,
-    StudentSearchResultsAndAnswer,
-)
+from .models import StudentSearchResultsAndAnswer
 
 
 class RAGCLI:
@@ -23,38 +19,70 @@ class RAGCLI:
         self.indexer = Indexer()
         self.evaluator = Evaluator()
 
-    def index(self, max_chunk_size: Union[int, str] = 2000) -> None:
+    def index(
+        self, max_chunk_size: Union[int, str] = 2000, *args: Any
+    ) -> None:
         """Ingest raw documents and build inverted index.
 
         Args:
             max_chunk_size: Maximum character length per chunk.
         """
+        if isinstance(max_chunk_size, bool):
+            raise ValueError("Missing required value for '--max_chunk_size'")
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
         self.indexer.index(max_chunk_size)
 
-    def search(self, query: str, k: int = 5) -> MinimalSearchResults:
+    def search(
+        self, query: str = "", *args: Any, k: int = 5
+    ) -> str:
         """Search top-k matching sources for a query.
 
         Args:
             query: Query text string.
             k: Number of sources to retrieve.
         """
-        return self.pipeline.search(query, k)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("Missing required argument: 'query'")
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
+        results = self.pipeline.search(query, k)
+        return "\n".join(
+            f"{s.file_path} "
+            f"[{s.first_character_index}:{s.last_character_index}]"
+            for s in results.retrieved_sources
+        )
 
-    def answer(self, query: str, k: int = 5) -> MinimalAnswer:
+    def answer(
+        self, query: str = "", *args: Any, k: int = 5
+    ) -> str:
         """Retrieve sources and generate an answer for a query.
 
         Args:
             query: Question text string.
             k: Number of retrieved context sources.
         """
-        return self.pipeline.answer(query, k)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("Missing required argument: 'query'")
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
+        result = self.pipeline.answer(query, k)
+        output = StudentSearchResultsAndAnswer(
+            search_results=[result],
+            k=k,
+        )
+        return output.model_dump_json(indent=2)
 
     def search_dataset(
         self,
-        dataset_path: str,
+        dataset_path: str = "",
+        *args: Any,
         k: int = 5,
         save_directory: str = "data/output/search_results",
-    ) -> StudentSearchResults:
+    ) -> None:
         """Search across questions in a dataset and save results.
 
         Args:
@@ -62,29 +90,50 @@ class RAGCLI:
             k: Number of sources per question.
             save_directory: Output directory for search results.
         """
-        return self.pipeline.search_dataset(dataset_path, k, save_directory)
+        if not isinstance(dataset_path, str) or not dataset_path.strip():
+            raise ValueError("Missing required argument: 'dataset_path'")
+        if not isinstance(save_directory, str) or not save_directory.strip():
+            raise ValueError("Missing required value for '--save_directory'")
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
+        self.pipeline.search_dataset(dataset_path, k, save_directory)
 
     def answer_dataset(
         self,
-        student_search_results_path: str,
+        student_search_results_path: str = "",
+        *args: Any,
         save_directory: str = "data/output/search_results_and_answer",
-    ) -> StudentSearchResultsAndAnswer:
+    ) -> None:
         """Generate answers for retrieved results in a dataset.
 
         Args:
             student_search_results_path: Path to search results JSON.
             save_directory: Output directory for answers.
         """
-        return self.pipeline.answer_dataset(
+        if (
+            not isinstance(student_search_results_path, str)
+            or not student_search_results_path.strip()
+        ):
+            raise ValueError(
+                "Missing required argument: 'student_search_results_path'"
+            )
+        if not isinstance(save_directory, str) or not save_directory.strip():
+            raise ValueError("Missing required value for '--save_directory'")
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
+        self.pipeline.answer_dataset(
             student_search_results_path, save_directory
         )
 
     def evaluate(
         self,
-        student_search_results_path: str,
-        dataset_path: str,
-        k_values: Optional[List[int]] = None,
-    ) -> Dict[str, float]:
+        student_search_results_path: str = "",
+        dataset_path: str = "",
+        *args: Any,
+        k_values: Optional[Union[int, List[int], Tuple[int, ...]]] = None,
+    ) -> None:
         """Evaluate retrieval performance (Recall@K) against reference data.
 
         Args:
@@ -92,8 +141,45 @@ class RAGCLI:
             dataset_path: Path to ground-truth dataset JSON.
             k_values: Cutoff ranks for computing Recall@K.
         """
-        return self.evaluator.evaluate(
-            student_search_results_path, dataset_path, k_values
+        if (
+            not isinstance(student_search_results_path, str)
+            or not student_search_results_path.strip()
+        ):
+            raise ValueError(
+                "Missing required argument: 'student_search_results_path'"
+            )
+        if not isinstance(dataset_path, str) or not dataset_path.strip():
+            raise ValueError("Missing required argument: 'dataset_path'")
+        if not pathlib.Path(student_search_results_path).exists():
+            raise FileNotFoundError(student_search_results_path)
+        if not pathlib.Path(dataset_path).exists():
+            raise FileNotFoundError(dataset_path)
+        if args:
+            extra = " ".join(str(a) for a in args)
+            raise ValueError(f"Unexpected extra argument(s): {extra}")
+
+        parsed_k_values: Optional[List[int]] = None
+        if k_values is not None:
+            if isinstance(k_values, bool):
+                raise ValueError("Missing required value for '--k_values'")
+            if isinstance(k_values, int):
+                parsed_k_values = [k_values]
+            elif isinstance(k_values, (list, tuple)):
+                try:
+                    parsed_k_values = [int(x) for x in k_values]
+                except (ValueError, TypeError):
+                    raise ValueError(
+                        "'--k_values' elements must be integers, "
+                        f"got {k_values}"
+                    )
+            else:
+                raise ValueError(
+                    f"'--k_values' must be an integer or list of integers, "
+                    f"got '{k_values}'"
+                )
+
+        self.evaluator.evaluate(
+            student_search_results_path, dataset_path, parsed_k_values
         )
 
 
