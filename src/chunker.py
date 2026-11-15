@@ -169,6 +169,8 @@ class ChunkAll:
         for node in tree.body:
             start_line = node.lineno
             end_line = node.end_lineno
+            if end_line is None:
+                continue
 
             start = lines[start_line - 1]
             end = lines[end_line]

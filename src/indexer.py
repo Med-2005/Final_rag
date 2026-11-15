@@ -115,11 +115,7 @@ class Indexer:
         """
         target_chunks = self.all_chunks if all_chunks is None else all_chunks
         for chunk in tqdm(target_chunks, desc="Tokenizing Chunks"):
-            text = (
-                chunk.get("file_path", "") + " "
-                + chunk.get("heading", "") + " "
-                + chunk["content"]
-            )
+            text = chunk.get("heading", "") + " " + chunk["content"]
             filtered_tokens = self.tokenize_text(text)
             chunk["tokens"] = filtered_tokens
             chunk["token_length"] = len(filtered_tokens)

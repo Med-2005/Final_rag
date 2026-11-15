@@ -104,38 +104,3 @@ class Evaluator:
         ))
 
         return final_results
-
-
-default_evaluator = Evaluator()
-
-
-def calculate_iou(
-    source_a: Dict[str, Any], source_b: Dict[str, Any]
-) -> float:
-    """Legacy helper to calculate IoU between two source spans.
-
-    Args:
-        source_a: First source span.
-        source_b: Second source span.
-    """
-    return default_evaluator.calculate_iou(source_a, source_b)
-
-
-def evaluate(
-    student_search_results_path: str,
-    dataset_path: str,
-    k_values: Optional[List[int]] = None,
-) -> Dict[str, float]:
-    """Legacy entry point to evaluate search results.
-
-    Args:
-        student_search_results_path: Path to predicted results JSON.
-        dataset_path: Path to reference dataset JSON.
-        k_values: List of k thresholds for Recall@k.
-    """
-    evaluator = Evaluator()
-    return evaluator.evaluate(
-        student_search_results_path,
-        dataset_path,
-        k_values,
-    )

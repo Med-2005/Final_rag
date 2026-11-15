@@ -8,6 +8,7 @@ from .cli import RAGPipeline
 from .evaluator import Evaluator
 from .indexer import Indexer
 from .models import StudentSearchResultsAndAnswer
+from .retriever import validate_k
 
 
 class RAGCLI:
@@ -35,7 +36,7 @@ class RAGCLI:
         self.indexer.index(max_chunk_size)
 
     def search(
-        self, query: str = "", *args: Any, k: int = 5
+        self, query: str = "", k: Union[int, str] = 5, *args: Any
     ) -> str:
         """Search top-k matching sources for a query.
 
@@ -48,7 +49,8 @@ class RAGCLI:
         if args:
             extra = " ".join(str(a) for a in args)
             raise ValueError(f"Unexpected extra argument(s): {extra}")
-        results = self.pipeline.search(query, k)
+        parsed_k = validate_k(k)
+        results = self.pipeline.search(query, parsed_k)
         return "\n".join(
             f"{s.file_path} "
             f"[{s.first_character_index}:{s.last_character_index}]"
@@ -56,7 +58,7 @@ class RAGCLI:
         )
 
     def answer(
-        self, query: str = "", *args: Any, k: int = 5
+        self, query: str = "", k: Union[int, str] = 5, *args: Any
     ) -> str:
         """Retrieve sources and generate an answer for a query.
 
@@ -69,19 +71,20 @@ class RAGCLI:
         if args:
             extra = " ".join(str(a) for a in args)
             raise ValueError(f"Unexpected extra argument(s): {extra}")
-        result = self.pipeline.answer(query, k)
+        parsed_k = validate_k(k)
+        result = self.pipeline.answer(query, parsed_k)
         output = StudentSearchResultsAndAnswer(
             search_results=[result],
-            k=k,
+            k=parsed_k,
         )
         return output.model_dump_json(indent=2)
 
     def search_dataset(
         self,
         dataset_path: str = "",
-        *args: Any,
-        k: int = 5,
+        k: Union[int, str] = 5,
         save_directory: str = "data/output/search_results",
+        *args: Any,
     ) -> None:
         """Search across questions in a dataset and save results.
 
@@ -97,13 +100,14 @@ class RAGCLI:
         if args:
             extra = " ".join(str(a) for a in args)
             raise ValueError(f"Unexpected extra argument(s): {extra}")
-        self.pipeline.search_dataset(dataset_path, k, save_directory)
+        parsed_k = validate_k(k)
+        self.pipeline.search_dataset(dataset_path, parsed_k, save_directory)
 
     def answer_dataset(
         self,
         student_search_results_path: str = "",
-        *args: Any,
         save_directory: str = "data/output/search_results_and_answer",
+        *args: Any,
     ) -> None:
         """Generate answers for retrieved results in a dataset.
 
@@ -131,8 +135,8 @@ class RAGCLI:
         self,
         student_search_results_path: str = "",
         dataset_path: str = "",
-        *args: Any,
         k_values: Optional[Union[int, List[int], Tuple[int, ...]]] = None,
+        *args: Any,
     ) -> None:
         """Evaluate retrieval performance (Recall@K) against reference data.
 
@@ -164,6 +168,14 @@ class RAGCLI:
                 raise ValueError("Missing required value for '--k_values'")
             if isinstance(k_values, int):
                 parsed_k_values = [k_values]
+            elif isinstance(k_values, str):
+                try:
+                    parsed_k_values = [int(k_values)]
+                except ValueError:
+                    raise ValueError(
+                        "'--k_values' must be an integer or list of "
+                        f"integers, got '{k_values}'"
+                    )
             elif isinstance(k_values, (list, tuple)):
                 try:
                     parsed_k_values = [int(x) for x in k_values]

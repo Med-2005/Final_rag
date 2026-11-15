@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Union
 from .generator import RAGGenerator
 from .indexer import Indexer
 from .models import (
+    AnsweredQuestion,
     MinimalAnswer,
     MinimalSearchResults,
     RagDataset,
@@ -13,7 +14,7 @@ from .models import (
     StudentSearchResultsAndAnswer,
     UnansweredQuestion,
 )
-from .retriever import BM25Retriever, rank_chunks, validate_k
+from .retriever import BM25Retriever, validate_k
 
 
 class RAGPipeline:
@@ -94,7 +95,15 @@ class RAGPipeline:
             query: Question text string.
             k: Number of context sources to retrieve.
         """
-        search_res = self.search(query, k)
+        parsed_k = validate_k(k)
+        search_res = self.search(query, parsed_k)
+        if parsed_k == 0:
+            return MinimalAnswer(
+                question_id=search_res.question_id,
+                question=search_res.question,
+                retrieved_sources=[],
+                answer="No context sources requested (k=0).",
+            )
         ans = self.generator.generate_answer(
             search_res.question,
             search_res.retrieved_sources[:3],
@@ -120,16 +129,24 @@ class RAGPipeline:
             k: Number of retrieved results per question.
             save_directory: Output directory for search results.
         """
-        validate_k(k)
+        parsed_k = validate_k(k)
         path = pathlib.Path(dataset_path)
         data_set = RagDataset.model_validate_json(
             path.read_text()
         )
+        if any(
+            isinstance(q, AnsweredQuestion) for q in data_set.rag_questions
+        ):
+            raise ValueError(
+                "Dataset contains answered questions with reference answers/"
+                "sources. 'search_dataset' requires an UnansweredQuestions "
+                "dataset."
+            )
         inv_idx, chunks = self.indexer.load_index(self.processed_dir)
 
         results: List[MinimalSearchResults] = []
         for q in tqdm(data_set.rag_questions, desc="Search dataset"):
-            res = self.search(q.question, k, inv_idx, chunks)
+            res = self.search(q.question, parsed_k, inv_idx, chunks)
             res.question_id = q.question_id
             results.append(res)
 
@@ -138,7 +155,7 @@ class RAGPipeline:
             out_dir = out_dir / path.parent.name
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        output_data = StudentSearchResults(search_results=results, k=k)
+        output_data = StudentSearchResults(search_results=results, k=parsed_k)
         output_file = out_dir / path.name
         output_file.write_text(
             output_data.model_dump_json(indent=2))
@@ -188,73 +205,3 @@ class RAGPipeline:
 
         print(f"Saved student_search_results_and_answer to {output_file}")
         return output_data
-
-
-default_pipeline = RAGPipeline()
-
-
-def search(
-    query: str,
-    k: int = 5,
-    inverted_index: Optional[Dict[str, Dict[int, int]]] = None,
-    all_chunks: Optional[List[Dict[str, Any]]] = None,
-) -> MinimalSearchResults:
-    """Legacy function to search the index.
-
-    Args:
-        query: Query string.
-        k: Number of results.
-        inverted_index: Preloaded index.
-        all_chunks: Preloaded chunks.
-    """
-    if inverted_index is not None and all_chunks is not None:
-        question = UnansweredQuestion(question=query)
-        return rank_chunks(
-            question_id=question.question_id,
-            question=question.question,
-            query_tokens=default_pipeline.indexer.tokenize_text(query),
-            inverted_index=inverted_index,
-            all_chunks=all_chunks,
-            k=k,
-        )
-    return default_pipeline.search(query, k, inverted_index, all_chunks)
-
-
-def answer(query: str, k: int = 5) -> MinimalAnswer:
-    """Legacy function to retrieve and answer a query.
-
-    Args:
-        query: Query string.
-        k: Number of retrieved results.
-    """
-    return default_pipeline.answer(query, k)
-
-
-def search_dataset(
-    dataset_path: str,
-    k: int = 5,
-    save_directory: str = "data/output/search_results",
-) -> StudentSearchResults:
-    """Legacy function to search over a dataset.
-
-    Args:
-        dataset_path: Dataset JSON file path.
-        k: Number of results per query.
-        save_directory: Output directory.
-    """
-    return default_pipeline.search_dataset(dataset_path, k, save_directory)
-
-
-def answer_dataset(
-    student_search_results_path: str,
-    save_directory: str = "data/output/search_results_and_answer",
-) -> StudentSearchResultsAndAnswer:
-    """Legacy function to answer dataset questions.
-
-    Args:
-        student_search_results_path: Search results JSON path.
-        save_directory: Output directory.
-    """
-    return default_pipeline.answer_dataset(
-        student_search_results_path, save_directory
-    )

@@ -11,11 +11,20 @@ def validate_k(k: Any) -> int:
     Args:
         k: The k parameter to validate.
     """
-    if isinstance(k, bool) or not isinstance(k, int):
+    if isinstance(k, bool):
         raise ValueError(f"k must be an integer, got {type(k)}")
-    if k < 0:
+    if isinstance(k, str):
+        try:
+            val = int(k)
+        except ValueError:
+            raise ValueError(f"k must be an integer, got {type(k)}")
+    elif isinstance(k, int):
+        val = k
+    else:
+        raise ValueError(f"k must be an integer, got {type(k)}")
+    if val < 0:
         raise ValueError("k cannot be negative")
-    return k
+    return val
 
 
 class BM25Retriever:
@@ -143,7 +152,7 @@ class BM25Retriever:
             query_tokens: Tokenized query words.
             k: Number of results to retrieve.
         """
-        validate_k(k)
+        parsed_k = validate_k(k)
 
         candidate_chunks: Set[int] = set()
         for token in query_tokens:
@@ -160,7 +169,7 @@ class BM25Retriever:
             scored_chunks.items(),
             key=lambda item: item[1],
             reverse=True,
-        )[:k]
+        )[:parsed_k]
 
         retrieved_sources: List[MinimalSource] = []
         for chunk_id, _ in ranked:
@@ -181,7 +190,6 @@ class BM25Retriever:
 
     rank_chunks = rank
 
-    @staticmethod
     def extract_chunk_text(source: MinimalSource) -> str:
         """Read content span directly from source file on disk.
 
@@ -191,128 +199,3 @@ class BM25Retriever:
         with open(source.file_path, "r") as f:
             data = f.read()
         return data[source.first_character_index:source.last_character_index]
-
-
-def get_tf(
-    word: str, chunk_id: int, inverted_index: Dict[str, Dict[int, int]]
-) -> int:
-    """Legacy helper for term frequency.
-
-    Args:
-        word: Search term.
-        chunk_id: Chunk index.
-        inverted_index: Inverted index mapping.
-    """
-    return inverted_index.get(word, {}).get(chunk_id, 0)
-
-
-def get_df(word: str, inverted_index: Dict[str, Dict[int, int]]) -> int:
-    """Legacy helper for document frequency.
-
-    Args:
-        word: Search term.
-        inverted_index: Inverted index mapping.
-    """
-    return len(inverted_index.get(word, {}))
-
-
-def calculate_idf(n: int, df: int) -> float:
-    """Legacy helper for IDF calculation.
-
-    Args:
-        n: Total document count.
-        df: Document frequency count.
-    """
-    return math.log(((n - df + 0.5) / (df + 0.5)) + 1.0)
-
-
-def get_document_length(
-    chunk_id: int, all_chunks: List[Dict[str, Any]]
-) -> int:
-    """Legacy helper for chunk document length.
-
-    Args:
-        chunk_id: Chunk index.
-        all_chunks: List of chunk dictionaries.
-    """
-    chunk = all_chunks[chunk_id]
-    if "token_length" in chunk:
-        return int(chunk["token_length"])
-    return len(chunk.get("tokens", []))
-
-
-def calculate_bm25_term(
-    tf: float, idf: float, dln: float, k1: float = 1.2
-) -> float:
-    """Legacy helper for BM25 term calculation.
-
-    Args:
-        tf: Term frequency.
-        idf: Inverse document frequency score.
-        dln: Normalized document length.
-        k1: Saturation parameter.
-    """
-    return idf * ((tf * (k1 + 1.0)) / (tf + k1 * dln))
-
-
-def calculate_bm25_score(
-    query_tokens: List[str],
-    chunk_id: int,
-    inverted_index: Dict[str, Dict[int, int]],
-    all_chunks: List[Dict[str, Any]],
-    n: int,
-    avgdl: float,
-) -> float:
-    """Legacy helper for BM25 chunk scoring.
-
-    Args:
-        query_tokens: Query words.
-        chunk_id: Chunk index.
-        inverted_index: Inverted index mapping.
-        all_chunks: List of chunk dictionaries.
-        n: Total chunk count.
-        avgdl: Average document length.
-    """
-    retriever = BM25Retriever(
-        inverted_index=inverted_index,
-        all_chunks=all_chunks,
-        k1=1.2,
-        b=0.75
-    )
-    retriever.doc_count = n
-    retriever.avgdl = avgdl
-    return retriever.calculate_bm25_score(query_tokens, chunk_id)
-
-
-def rank_chunks(
-    question_id: str,
-    question: str,
-    query_tokens: List[str],
-    inverted_index: Dict[str, Dict[int, int]],
-    all_chunks: List[Dict[str, Any]],
-    k: int = 5
-) -> MinimalSearchResults:
-    """Legacy function to rank chunks.
-
-    Args:
-        question_id: Query identifier.
-        question: Query string.
-        query_tokens: Tokenized query words.
-        inverted_index: Inverted index mapping.
-        all_chunks: List of chunk dictionaries.
-        k: Number of retrieved results.
-    """
-    retriever = BM25Retriever(
-        inverted_index=inverted_index,
-        all_chunks=all_chunks
-    )
-    return retriever.rank(question_id, question, query_tokens, k=k)
-
-
-def get_chunk(source: MinimalSource) -> str:
-    """Legacy helper to read a source chunk from disk.
-
-    Args:
-        source: MinimalSource span object.
-    """
-    return BM25Retriever.extract_chunk_text(source)
