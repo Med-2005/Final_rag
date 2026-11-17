@@ -35,7 +35,7 @@ class BM25Retriever:
         inverted_index: Optional[Dict[str, Dict[int, int]]] = None,
         all_chunks: Optional[List[Dict[str, Any]]] = None,
         k1: float = 1.2,
-        b: float = 0.55
+        b: float = 0.40
     ) -> None:
         """Initialize the retriever with inverted index and corpus chunks.
 
@@ -181,14 +181,12 @@ class BM25Retriever:
                     last_character_index=chunk_data["last_character_index"]
                 )
             )
-
         return MinimalSearchResults(
             question_id=question_id,
             question=question,
             retrieved_sources=retrieved_sources
         )
 
-    rank_chunks = rank
 
     def extract_chunk_text(source: MinimalSource) -> str:
         """Read content span directly from source file on disk.
@@ -196,6 +194,8 @@ class BM25Retriever:
         Args:
             source: Source object with file path and spans.
         """
-        with open(source.file_path, "r") as f:
+        with open(
+            source.file_path, "r", encoding="utf-8", errors="replace"
+        ) as f:
             data = f.read()
         return data[source.first_character_index:source.last_character_index]

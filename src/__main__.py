@@ -51,6 +51,11 @@ class RAGCLI:
             raise ValueError(f"Unexpected extra argument(s): {extra}")
         parsed_k = validate_k(k)
         results = self.pipeline.search(query, parsed_k)
+        if not results.retrieved_sources:
+            return (
+                f"No relevant sources found for this query: "
+                f"{results.question}."
+            )
         return "\n".join(
             f"{s.file_path} "
             f"[{s.first_character_index}:{s.last_character_index}]"

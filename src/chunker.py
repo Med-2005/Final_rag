@@ -134,8 +134,6 @@ class ChunkAll:
 
         return chunks
 
-    chunk_markdown_files = chunk_md_files
-
     def chunk_py_files(
         self,
         file_path: str,
@@ -217,5 +215,3 @@ class ChunkAll:
         if file_path.endswith(".md"):
             return self.chunk_md_files(file_path, content, max_chunk_size)
         return self.chunk_txt_files(file_path, content, max_chunk_size)
-
-    chunk = chunk_file

@@ -179,7 +179,7 @@ class Indexer:
         Args:
             max_chunk_size: Maximum character length per chunk.
         """
-        min_chunk_size = 50
+        min_chunk_size = 100
         max_allowed_chunk_size = 2000
 
         try:
@@ -192,14 +192,18 @@ class Indexer:
                 f"but got '{max_chunk_size}'."
             )
 
-        if (
-            size < min_chunk_size
-            or size > max_allowed_chunk_size
-        ):
+        if size > max_allowed_chunk_size:
             raise ValueError(
-                f"'--max_chunk_size' must be between {min_chunk_size} and "
+                f"'--max_chunk_size' must not exceed "
                 f"{max_allowed_chunk_size}, but got {size}."
             )
+
+        if size < min_chunk_size:
+            print(
+                f"Warning: '--max_chunk_size' ({size}) is too small to "
+                f"index safely. Clamping to {min_chunk_size}."
+            )
+            size = min_chunk_size
 
         self.max_chunk_size = size
         self.chunker = ChunkAll(max_chunk_size=size)

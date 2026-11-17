@@ -99,7 +99,7 @@ Splitting text blindly by character count breaks code blocks and divides heading
 ### Chunk Size Trade-offs
 - **Too small (< 200 characters)**: High keyword concentration but lacks the surrounding context needed by the generator.
 - **Too large (> 2000 characters)**: Dilutes BM25 term frequency scores, wastes LLM prompt budget, and violates the 42 project constraint (chunks $> 2000$ characters are strictly invalid).
-- **Default limit**: Clamped between 50 and 2000 characters (default: **2000 characters**).
+- **Default limit**: Clamped between 100 and 2000 characters (default: **2000 characters**).
 
 ---
 
@@ -116,7 +116,7 @@ $$\text{IDF}(q) = \ln \left( \frac{N - n(q) + 0.5}{n(q) + 0.5} + 1 \right)$$
 - $|D|$ and $\text{avgdl}$: Token length of chunk $D$ and average chunk length in the corpus.
 - $N$ and $n(q)$: Total number of chunks and number of chunks containing word $q$.
 - **$k_1 = 1.2$**: Regulates term frequency saturation (diminishing returns for repeating words).
-- **$b = 0.55$**: Document length normalization factor (tuned to avoid penalizing longer code chunks).
+- **$b = 0.40$**: Document length normalization factor (tuned to avoid penalizing longer code chunks).
 
 ### Ranking Workflow
 1. The query is lowercased, stripped of punctuation, and filtered through stop words.
@@ -210,7 +210,7 @@ uv run python -m src answer "How to configure OpenAI server?" --k 5
 Run search over a JSON dataset of questions:
 ```bash
 uv run python -m src search_dataset \
-  --dataset_path data/datasets_public/public/UnansweredQuestions/dataset_docs_public.json \
+  --dataset_path data/datasets/UnansweredQuestions/dataset_docs_public.json \
   --k 5 \
   --save_directory data/output/search_results/UnansweredQuestions
 ```
@@ -228,7 +228,7 @@ Evaluate predicted search results against ground truth:
 ```bash
 uv run python -m src evaluate \
   --student_search_results_path data/output/search_results/UnansweredQuestions/dataset_docs_public.json \
-  --dataset_path data/datasets_public/public/AnsweredQuestions/dataset_docs_public.json
+  --dataset_path data/datasets/AnsweredQuestions/dataset_docs_public.json
 ```
 
 ---

@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional, Union
 from .generator import RAGGenerator
 from .indexer import Indexer
 from .models import (
-    AnsweredQuestion,
     MinimalAnswer,
     MinimalSearchResults,
     RagDataset,
@@ -134,14 +133,6 @@ class RAGPipeline:
         data_set = RagDataset.model_validate_json(
             path.read_text()
         )
-        if any(
-            isinstance(q, AnsweredQuestion) for q in data_set.rag_questions
-        ):
-            raise ValueError(
-                "Dataset contains answered questions with reference answers/"
-                "sources. 'search_dataset' requires an UnansweredQuestions "
-                "dataset."
-            )
         inv_idx, chunks = self.indexer.load_index(self.processed_dir)
 
         results: List[MinimalSearchResults] = []
